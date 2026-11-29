@@ -1,5 +1,6 @@
 {
   "files": {
+    ".gitattributes": ".gitattributes",
     ".github/workflows/test.yml": ".github/workflows/test.yml",
     ".gitignore": ".gitignore",
     "CHANGELOG.md": "CHANGELOG.md",

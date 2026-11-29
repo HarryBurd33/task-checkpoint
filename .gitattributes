@@ -1,0 +1,2 @@
+# Keep hashed release files identical across Git checkouts.
+* text=auto eol=lf

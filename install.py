@@ -40,7 +40,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--skills-dir',type=Path,required=True);p.add_argument('--project',type=Path)
     group=p.add_mutually_exclusive_group();group.add_argument('--uninstall',action='store_true');group.add_argument('--repair',action='store_true');group.add_argument('--status',action='store_true')
-    a=p.parse_args();target=a.skills_dir.resolve()/'task-checkpoint';receipt=target/'.install-receipt.json'
+    a=p.parse_args();a.skills_dir=a.skills_dir.expanduser().resolve()
+    target=a.skills_dir/'task-checkpoint';receipt=target/'.install-receipt.json'
     if target.is_symlink():raise RuntimeError('Linked skill destination refused')
     prior=json.loads(receipt.read_text()) if receipt.exists() else None
     actual=files(target) if target.exists() else None
@@ -52,7 +53,7 @@ def main():
     if target.exists() and not (a.repair or a.uninstall):raise RuntimeError('Managed skill already installed; use --repair for idempotent upgrade')
     hook_operation=None
     if a.project:
-        project=a.project.resolve();hooks=project/'.codex/hooks.json';backup=project/'.codex/task-checkpoint-hooks-backup.json';marker=project/'.codex/task-checkpoint-install.json'
+        project=a.project.expanduser().resolve();hooks=project/'.codex/hooks.json';backup=project/'.codex/task-checkpoint-hooks-backup.json';marker=project/'.codex/task-checkpoint-install.json'
         if marker.exists():
             if not hooks.exists() or digest(hooks)!=json.loads(marker.read_text())['sha256']:
                 raise RuntimeError('Legacy project hook configuration changed; preserve and reconcile manually')
