@@ -1,11 +1,46 @@
+import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 INSTALL=Path(__file__).resolve().parents[1]/'install.py'
+
+class PublicExportTests(unittest.TestCase):
+    def test_failed_verification_preserves_existing_archive(self):
+        root = INSTALL.parent
+        spec = importlib.util.spec_from_file_location('public_release', root / 'release.py')
+        release = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(release)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory).resolve() / 'public.zip'
+            release.export(root, output)
+            original = output.read_bytes()
+            with mock.patch.object(release, 'verify', side_effect=ValueError('synthetic verification failure')) as verify:
+                with self.assertRaisesRegex(ValueError, 'synthetic verification failure'):
+                    release.export(root, output)
+            self.assertNotEqual(verify.call_args.args[0], output)
+            self.assertEqual(output.read_bytes(), original)
+            self.assertEqual(list(output.parent.iterdir()), [output])
+
 class InstallationTests(unittest.TestCase):
+    def test_tilde_skill_directory_uses_home_without_shell_expansion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            home = root / 'fixture home'
+            home.mkdir()
+            env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
+            command = [sys.executable, str(INSTALL), '--skills-dir', '~/.agents/skills']
+            subprocess.run(command + ['--repair'], cwd=root, env=env, check=True, capture_output=True)
+            result = subprocess.run(command + ['--status'], cwd=root, env=env, check=True,
+                                    capture_output=True, text=True)
+            self.assertTrue(json.loads(result.stdout)['up_to_date'])
+            self.assertTrue((home / '.agents/skills/task-checkpoint/SKILL.md').is_file())
+            self.assertFalse((root / '~').exists())
+
     def test_install_preserves_existing_hooks_and_uninstall_restores(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);skills=root/'skills';project=root/'project';hooks=project/'.codex/hooks.json'
@@ -75,7 +110,9 @@ class UpgradeTests(unittest.TestCase):
             hooks=settings/'hooks.json';hooks.write_text(old)
             (settings/'task-checkpoint-hooks-backup.json').write_text(json.dumps({'existed':True,'content':original}))
             (settings/'task-checkpoint-install.json').write_text(json.dumps({'sha256':hashlib.sha256(hooks.read_bytes()).hexdigest()}))
-            subprocess.run([sys.executable,str(standalone/'install.py'),'--skills-dir',str(root/'skills'),'--project',str(project)],check=True,capture_output=True)
+            env = dict(os.environ, HOME=str(root.resolve()), USERPROFILE=str(root.resolve()))
+            subprocess.run([sys.executable, str(standalone/'install.py'), '--skills-dir', '~/skills',
+                            '--project', '~/project'], cwd=root, env=env, check=True, capture_output=True)
             self.assertEqual(hooks.read_text(),original)
             self.assertFalse((settings/'task-checkpoint-install.json').exists())
             self.assertTrue((root/'skills/task-checkpoint/SKILL.md').exists())
